@@ -318,8 +318,8 @@ const translations = {
     uploadImage: "Upload Image",
     commonCropDiseases: "Common Crop Diseases",
     // Yield Prediction Page
-    yieldPredictionTitle: "Yield Prediction",
-    yieldPredictionDescription: "AI-powered yield forecasting for better planning and sales",
+    yieldPredictionTitle: "Crop Recommendation",
+    yieldPredictionDescription: "AI-powered crop recommendation for better planning and sales",
     currentSeasonPrediction: "Current Season Prediction",
     predictedYield: "Predicted Wheat Yield",
     yieldAboveLast: "15% above last season",
@@ -1197,6 +1197,51 @@ export default function FarmingPlatformLanding() {
   const [entrySoilType, setEntrySoilType] = useState<string>("")
   const [entryNotes, setEntryNotes] = useState<string>("")
 
+  const handleSaveHealthLog = () => {
+    if (!entryDate) {
+      toast.error("Please select a date")
+      return
+    }
+
+    const newLog: HealthLog = {
+      id: Date.now().toString(),
+      timestamp: entryDate,
+      soilMoisture: entryMoisture ? parseFloat(entryMoisture) : undefined,
+      soilPH: entryPH ? parseFloat(entryPH) : undefined,
+      temperature: entryTemp ? parseFloat(entryTemp) : undefined,
+      ndvi: entryNDVI ? parseFloat(entryNDVI) : undefined,
+      soilType: entrySoilType || undefined,
+      notes: entryNotes
+    }
+
+    const updatedLogs = [newLog, ...healthLogs]
+    setHealthLogs(updatedLogs)
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem("farmtech-healthLogs", JSON.stringify(updatedLogs))
+    }
+
+    toast.success("Health log saved successfully")
+
+    // Reset form
+    setEntryMoisture("")
+    setEntryPH("")
+    setEntryTemp("")
+    setEntryNDVI("")
+    setEntrySoilType("")
+    setEntryNotes("")
+  }
+
+  const handleSampleHealthData = () => {
+    setEntryMoisture((Math.random() * 40 + 40).toFixed(1)) // 40-80%
+    setEntryPH((Math.random() * 2 + 5.5).toFixed(1)) // 5.5-7.5
+    setEntryTemp((Math.random() * 10 + 20).toFixed(1)) // 20-30C
+    setEntryNDVI((Math.random() * 0.4 + 0.4).toFixed(2)) // 0.4-0.8
+    const types = ['Loam', 'Black', 'Sandy', 'Clay', 'Silt']
+    setEntrySoilType(types[Math.floor(Math.random() * types.length)])
+    setEntryNotes("Sample measurement")
+  }
+
 
 
   // --- Weather & location for Yield Prediction ---
@@ -1208,9 +1253,6 @@ export default function FarmingPlatformLanding() {
     time?: string
   }
 
-
-
-  const LOCATION = { lat: 18.589028, lon: 73.927389, dms: "18°35'20.5\"N 73°55'38.6\"E" } // precise DMS
   const [weather, setWeather] = useState<WeatherData | null>(null)
   const [weatherLoading, setWeatherLoading] = useState<boolean>(false)
   const [weatherError, setWeatherError] = useState<string | null>(null)
@@ -1219,13 +1261,15 @@ export default function FarmingPlatformLanding() {
   // Avoid hydration mismatch for time/date by rendering after mount
   const [mounted, setMounted] = useState(false)
 
-
-
-  async function fetchWeather() {
+  async function fetchWeather(lat?: number, lon?: number) {
     try {
       setWeatherError(null)
       setWeatherLoading(true)
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m`
+      // Default to Pune if no location provided
+      const latitude = lat || 18.5204
+      const longitude = lon || 73.8567
+
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m`
       const res = await fetch(url)
       const data = await res.json()
       const cur = data?.current
@@ -1244,17 +1288,15 @@ export default function FarmingPlatformLanding() {
     }
   }
 
-
-
   // Fetch weather when entering the yield page
   React.useEffect(() => {
     if (isLoggedIn && currentPage === "yield-prediction") {
-      fetchWeather()
+      // We'll let the main weather fetcher handle this to avoid duplicate calls, 
+      // or we can keep it if we want to ensure freshness. 
+      // For now, let's rely on the main location-based fetch.
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn, currentPage])
-
-
 
   // Update current time every second and fetch weather data when logged in
   React.useEffect(() => {
@@ -1273,7 +1315,19 @@ export default function FarmingPlatformLanding() {
 
     // Fetch current weather when logged in
     if (isLoggedIn) {
-      fetchWeather()
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            fetchWeather(position.coords.latitude, position.coords.longitude)
+          },
+          (error) => {
+            console.error("Error getting location for header:", error)
+            fetchWeather() // Fallback
+          }
+        )
+      } else {
+        fetchWeather() // Fallback
+      }
     }
 
     return () => clearInterval(timeInterval)
@@ -1458,7 +1512,7 @@ export default function FarmingPlatformLanding() {
     },
     {
       icon: <BarChart3 className="h-8 w-8 text-soil-brown" />,
-      titleKey: "Yield Prediction",
+      titleKey: "Crop Recommendation",
       descriptionKey: "Accurate yield forecasting using machine learning and historical data analysis.",
       page: "yield-prediction",
       backgroundImage: "/golden-wheat-grains-harvest.png",
@@ -1508,9 +1562,9 @@ export default function FarmingPlatformLanding() {
   ];
 
   const featureTranslations = {
-    en: { "Farm Health Monitoring": "Farm Health Monitoring", "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.": "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.", "Get Irrigation Setup": "Get Irrigation Setup", "Connect with local irrigation service providers for setup and maintenance.": "Connect with local irrigation service providers for setup and maintenance.", "Weather Forecasting": "Weather Forecasting", "Hyperlocal weather predictions to help you make informed farming decisions.": "Hyperlocal weather predictions to help you make informed farming decisions.", "Yield Prediction": "Yield Prediction", "Accurate yield forecasting using machine learning and historical data analysis.": "Accurate yield forecasting using machine learning and historical data analysis.", "Equipment Rental": "Equipment Rental", "Rent farming equipment from nearby farmers and track equipment location in real-time.": "Rent farming equipment from nearby farmers and track equipment location in real-time.", "Disease Detection": "Disease Detection", "AI-powered crop disease identification through photo analysis with treatment recommendations.": "AI-powered crop disease identification through photo analysis with treatment recommendations.", "Learning Hub": "Learning Hub", "Access farming tutorials, expert advice, and agricultural best practices.": "Access farming tutorials, expert advice, and agricultural best practices.", "Insurance": "Insurance", "Crop insurance management and claims processing with AI damage assessment.": "Crop insurance management and claims processing with AI damage assessment.", "Marketplace": "Marketplace", "Buy and sell crops directly with other farmers and buyers at fair market prices.": "Buy and sell crops directly with other farmers and buyers at fair market prices.", "Community": "Community", "Connect with fellow farmers, share experiences, and get expert advice.": "Connect with fellow farmers, share experiences, and get expert advice." },
-    hi: { "Farm Health Monitoring": "फार्म स्वास्थ्य की निगरानी", "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.": "मिट्टी और फसलों के लिए एआई-संचालित अंतर्दृष्टि के साथ अपने खेत के स्वास्थ्य की वास्तविक समय में निगरानी।", "Get Irrigation Setup": "सिंचाई सेटअप", "Connect with local irrigation service providers for setup and maintenance.": "सेटअप और रखरखाव के लिए स्थानीय सिंचाई सेवा प्रदाताओं से जुड़ें।", "Weather Forecasting": "मौसम का विवरण", "Hyperlocal weather predictions to help you make informed farming decisions.": "आपको सूचित खेती के निर्णय लेने में मदद करने के लिए हाइपरलोकल मौसम की भविष्यवाणी।", "Yield Prediction": "उपज की भविष्यवाणी", "Accurate yield forecasting using machine learning and historical data analysis.": "मशीन लर्निंग और ऐतिहासिक डेटा विश्लेषण का उपयोग करके सटीक उपज का पूर्वानुमान।", "Equipment Rental": "उपकरण किराया", "Rent farming equipment from nearby farmers and track equipment location in real-time.": "आस-पास के किसानों से खेती के उपकरण किराए पर लें और वास्तविक समय में उपकरण के स्थान को ट्रैक करें।", "Disease Detection": "रोग का पता लगाना", "AI-powered crop disease identification through photo analysis with treatment recommendations.": "उपचार सिफारिशों के साथ फोटो विश्लेषण के माध्यम से एआई-संचालित फसल रोग की पहचान।", "Learning Hub": "सीखने का केंद्र", "Access farming tutorials, expert advice, and agricultural best practices.": "खेती ट्यूटोरियल, विशेषज्ञ सलाह, और कृषि सर्वोत्तम प्रथाओं तक पहुंचें।", "Insurance": "बीमा", "Crop insurance management and claims processing with AI damage assessment.": "एआई क्षति मूल्यांकन के साथ फसल बीमा प्रबंधन और दावा प्रसंस्करण।", "Marketplace": "बाजार", "Buy and sell crops directly with other farmers and buyers at fair market prices.": "अन्य किसानों और खरीदारों के साथ सीधे उचित बाजार मूल्य पर फसलें खरीदें और बेचें।", "Community": "समुदाय", "Connect with fellow farmers, share experiences, and get expert advice.": "साथी किसानों से जुड़ें, अनुभव साझा करें, और विशेषज्ञ सलाह प्राप्त करें।" },
-    mr: { "Farm Health Monitoring": "फार्म आरोग्य निरीक्षण", "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.": "माती आणि पिकांसाठी एआय-चालित अंतर्दृष्टीसह आपल्या शेताच्या आरोग्याचे रिअल-टाइम निरीक्षण.", "Get Irrigation Setup": "सिंचन सेटअप", "Connect with local irrigation service providers for setup and maintenance.": "सेटअप आणि देखभालीसाठी स्थानिक सिंचन सेवा प्रदात्यांशी कनेक्ट व्हा.", "Weather Forecasting": "हवामान तपशील", "Hyperlocal weather predictions to help you make informed farming decisions.": "तुम्हाला माहितीपूर्ण शेती निर्णय घेण्यास मदत करण्यासाठी हायपरलोकल हवामान अंदाज.", "Yield Prediction": "उत्पन्न अंदाज", "Accurate yield forecasting using machine learning and historical data analysis.": "मशीन लर्निंग आणि ऐतिहासिक डेटा विश्लेषणाचा वापर करून अचूक उत्पन्न अंदाज.", "Equipment Rental": "उपकरणे भाड्याने देणे", "Rent farming equipment from nearby farmers and track equipment location in real-time.": "जवळच्या शेतकऱ्यांकडून शेतीची उपकरणे भाड्याने घ्या आणि उपकरणांचे स्थान रिअल-टाइममध्ये ट्रॅक करा.", "Disease Detection": "रोग ओळख", "AI-powered crop disease identification through photo analysis with treatment recommendations.": "उपचार शिफारसींसह फोटो विश्लेषणाद्वारे एआय-चालित पीक रोग ओळख.", "Learning Hub": "शिक्षण केंद्र", "Access farming tutorials, expert advice, and agricultural best practices.": "शेती ट्यूटोरियल, तज्ञांचा सल्ला आणि कृषी सर्वोत्तम पद्धतींमध्ये प्रवेश करा.", "Insurance": "विमा", "Crop insurance management and claims processing with AI damage assessment.": "एआय नुकसान मूल्यांकनासह पीक विमा व्यवस्थापन आणि दावे प्रक्रिया.", "Marketplace": "बाजारपेठ", "Buy and sell crops directly with other farmers and buyers at fair market prices.": "इतर शेतकरी आणि खरेदीदारांसोबत थेट योग्य बाजारभावात पिके खरेदी आणि विक्री करा.", "Community": "समुदाय", "Connect with fellow farmers, share experiences, and get expert advice.": "सहकारी शेतकऱ्यांशी कनेक्ट व्हा, अनुभव शेअर करा आणि तज्ञांचा सल्ला घ्या." },
+    en: { "Farm Health Monitoring": "Farm Health Monitoring", "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.": "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.", "Get Irrigation Setup": "Get Irrigation Setup", "Connect with local irrigation service providers for setup and maintenance.": "Connect with local irrigation service providers for setup and maintenance.", "Weather Forecasting": "Weather Forecasting", "Hyperlocal weather predictions to help you make informed farming decisions.": "Hyperlocal weather predictions to help you make informed farming decisions.", "Crop Recommendation": "Crop Recommendation", "Accurate yield forecasting using machine learning and historical data analysis.": "Accurate yield forecasting using machine learning and historical data analysis.", "Equipment Rental": "Equipment Rental", "Rent farming equipment from nearby farmers and track equipment location in real-time.": "Rent farming equipment from nearby farmers and track equipment location in real-time.", "Disease Detection": "Disease Detection", "AI-powered crop disease identification through photo analysis with treatment recommendations.": "AI-powered crop disease identification through photo analysis with treatment recommendations.", "Learning Hub": "Learning Hub", "Access farming tutorials, expert advice, and agricultural best practices.": "Access farming tutorials, expert advice, and agricultural best practices.", "Insurance": "Insurance", "Crop insurance management and claims processing with AI damage assessment.": "Crop insurance management and claims processing with AI damage assessment.", "Marketplace": "Marketplace", "Buy and sell crops directly with other farmers and buyers at fair market prices.": "Buy and sell crops directly with other farmers and buyers at fair market prices.", "Community": "Community", "Connect with fellow farmers, share experiences, and get expert advice.": "Connect with fellow farmers, share experiences, and get expert advice." },
+    hi: { "Farm Health Monitoring": "फार्म स्वास्थ्य की निगरानी", "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.": "मिट्टी और फसलों के लिए एआई-संचालित अंतर्दृष्टि के साथ अपने खेत के स्वास्थ्य की वास्तविक समय में निगरानी।", "Get Irrigation Setup": "सिंचाई सेटअप", "Connect with local irrigation service providers for setup and maintenance.": "सेटअप और रखरखाव के लिए स्थानीय सिंचाई सेवा प्रदाताओं से जुड़ें।", "Weather Forecasting": "मौसम का विवरण", "Hyperlocal weather predictions to help you make informed farming decisions.": "आपको सूचित खेती के निर्णय लेने में मदद करने के लिए हाइपरलोकल मौसम की भविष्यवाणी।", "Crop Recommendation": "फसल की सिफारिश", "Accurate yield forecasting using machine learning and historical data analysis.": "मशीन लर्निंग और ऐतिहासिक डेटा विश्लेषण का उपयोग करके सटीक उपज का पूर्वानुमान।", "Equipment Rental": "उपकरण किराया", "Rent farming equipment from nearby farmers and track equipment location in real-time.": "आस-पास के किसानों से खेती के उपकरण किराए पर लें और वास्तविक समय में उपकरण के स्थान को ट्रैक करें।", "Disease Detection": "रोग का पता लगाना", "AI-powered crop disease identification through photo analysis with treatment recommendations.": "उपचार सिफारिशों के साथ फोटो विश्लेषण के माध्यम से एआई-संचालित फसल रोग की पहचान।", "Learning Hub": "सीखने का केंद्र", "Access farming tutorials, expert advice, and agricultural best practices.": "खेती ट्यूटोरियल, विशेषज्ञ सलाह, और कृषि सर्वोत्तम प्रथाओं तक पहुंचें।", "Insurance": "बीमा", "Crop insurance management and claims processing with AI damage assessment.": "एआई क्षति मूल्यांकन के साथ फसल बीमा प्रबंधन और दावा प्रसंस्करण।", "Marketplace": "बाजार", "Buy and sell crops directly with other farmers and buyers at fair market prices.": "अन्य किसानों और खरीदारों के साथ सीधे उचित बाजार मूल्य पर फसलें खरीदें और बेचें।", "Community": "समुदाय", "Connect with fellow farmers, share experiences, and get expert advice.": "साथी किसानों से जुड़ें, अनुभव साझा करें, और विशेषज्ञ सलाह प्राप्त करें।" },
+    mr: { "Farm Health Monitoring": "फार्म आरोग्य निरीक्षण", "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.": "माती आणि पिकांसाठी एआय-चालित अंतर्दृष्टीसह आपल्या शेताच्या आरोग्याचे रिअल-टाइम निरीक्षण.", "Get Irrigation Setup": "सिंचन सेटअप", "Connect with local irrigation service providers for setup and maintenance.": "सेटअप आणि देखभालीसाठी स्थानिक सिंचन सेवा प्रदात्यांशी कनेक्ट व्हा.", "Weather Forecasting": "हवामान तपशील", "Hyperlocal weather predictions to help you make informed farming decisions.": "तुम्हाला माहितीपूर्ण शेती निर्णय घेण्यास मदत करण्यासाठी हायपरलोकल हवामान अंदाज.", "Crop Recommendation": "पीक शिफारस", "Accurate yield forecasting using machine learning and historical data analysis.": "मशीन लर्निंग आणि ऐतिहासिक डेटा विश्लेषणाचा वापर करून अचूक उत्पन्न अंदाज.", "Equipment Rental": "उपकरणे भाड्याने देणे", "Rent farming equipment from nearby farmers and track equipment location in real-time.": "जवळच्या शेतकऱ्यांकडून शेतीची उपकरणे भाड्याने घ्या आणि उपकरणांचे स्थान रिअल-टाइममध्ये ट्रॅक करा.", "Disease Detection": "रोग ओळख", "AI-powered crop disease identification through photo analysis with treatment recommendations.": "उपचार शिफारसींसह फोटो विश्लेषणाद्वारे एआय-चालित पीक रोग ओळख.", "Learning Hub": "शिक्षण केंद्र", "Access farming tutorials, expert advice, and agricultural best practices.": "शेती ट्यूटोरियल, तज्ञांचा सल्ला आणि कृषी सर्वोत्तम पद्धतींमध्ये प्रवेश करा.", "Insurance": "विमा", "Crop insurance management and claims processing with AI damage assessment.": "एआय नुकसान मूल्यांकनासह पीक विमा व्यवस्थापन आणि दावे प्रक्रिया.", "Marketplace": "बाजारपेठ", "Buy and sell crops directly with other farmers and buyers at fair market prices.": "इतर शेतकरी आणि खरेदीदारांसोबत थेट योग्य बाजारभावात पिके खरेदी आणि विक्री करा.", "Community": "समुदाय", "Connect with fellow farmers, share experiences, and get expert advice.": "सहकारी शेतकऱ्यांशी कनेक्ट व्हा, अनुभव शेअर करा आणि तज्ञांचा सल्ला घ्या." },
     kn: {
       "Farm Health Monitoring": "ಫಾರ್ಮ್ ಆರೋಗ್ಯ ಮೇಲ್ವಿಚಾರಣೆ",
       "Real-time monitoring of your farm's health with AI-powered insights for soil and crops.": "ಮಣ್ಣು ಮತ್ತು ಬೆಳೆಗಳಿಗಾಗಿ AI ಚಾಲಿತ ಒಳನೋಟಗಳೊಂದಿಗೆ ನಿಮ್ಮ ಫಾರ್ಮ್‌ನ ಆರೋಗ್ಯದ ನೈಜ-ಸಮಯದ ಮೇಲ್ವಿಚಾರಣೆ.",
@@ -1518,7 +1572,7 @@ export default function FarmingPlatformLanding() {
       "Connect with local irrigation service providers for setup and maintenance.": "ಸ್ಥಾಪನೆ ಮತ್ತು ನಿರ್ವಹಣೆಗಾಗಿ ಸ್ಥಳೀಯ ನೀರಾವರಿ ಸೇವಾ ಪೂರೈಕೆದಾರರೊಂದಿಗೆ ಸಂಪರ್ಕ ಸಾಧಿಸಿ.",
       "Weather Forecasting": "ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ",
       "Hyperlocal weather predictions to help you make informed farming decisions.": "ಮಾಹಿತಿಯುಕ್ತ ಕೃಷಿ ನಿರ್ಧಾರಗಳನ್ನು ತೆಗೆದುಕೊಳ್ಳಲು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಲು ಹೈಪರ್‌ಲೋಕಲ್ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆಗಳು.",
-      "Yield Prediction": "ಇಳುವರಿ ಭವಿಷ್ಯವಾಣಿ",
+      "Crop Recommendation": "ಬೆಳೆ ಶಿಫಾರಸು",
       "Accurate yield forecasting using machine learning and historical data analysis.": "ಯಂತ್ರ ಕಲಿಕೆ ಮತ್ತು ಐತಿಹಾಸಿಕ ಡೇಟಾ ವಿಶ್ಲೇಷಣೆಯನ್ನು ಬಳಸಿಕೊಂಡು ನಿಖರವಾದ ಇಳುವರಿ ಮುನ್ಸೂಚನೆ.",
       "Equipment Rental": "ಉಪಕರಣ ಬಾಡಿಗೆ",
       "Rent farming equipment from nearby farmers and track equipment location in real-time.": "ಹತ್ತಿರದ ರೈತರಿಂದ ಕೃಷಿ ಉಪಕರಣಗಳನ್ನು ಬಾಡಿಗೆಗೆ ಪಡೆಯಿರಿ ಮತ್ತು ನೈಜ ಸಮಯದಲ್ಲಿ ಉಪಕರಣದ ಸ್ಥಳವನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.",
@@ -2259,8 +2313,8 @@ export default function FarmingPlatformLanding() {
                 <Input id="notes" value={entryNotes} onChange={(e) => setEntryNotes(e.target.value)} placeholder="Optional notes" />
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
-                <Button className="bg-forest-green hover:bg-forest-green/90" onClick={() => { }}>Save Entry</Button>
-                <Button variant="outline" onClick={() => { }}>Use Sample Data</Button>
+                <Button className="bg-forest-green hover:bg-forest-green/90" onClick={handleSaveHealthLog}>Save Entry</Button>
+                <Button variant="outline" onClick={handleSampleHealthData}>Use Sample Data</Button>
               </div>
             </CardContent>
           </Card>
